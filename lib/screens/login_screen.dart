@@ -4,13 +4,8 @@ import 'package:provider/provider.dart';
 import '../services/auth_state.dart';
 import '../widgets/common.dart';
 
-const _brandImage =
-    'https://d2ol7oe51mr4n9.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/d889cba6-535c-450f-9b74-7270c0e01e9a.webp';
+const _brandImage = AssetImage('assets/login_brand.webp');
 const _authBackground = Color(0xFFF7F8FC);
-
-/// The brand photo is decorative; if it can't load (offline, tests) the panel
-/// simply keeps its dark background instead of reporting an uncaught error.
-void _ignoreBrandImageError(Object error, StackTrace? stackTrace) {}
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -30,7 +25,6 @@ class _LoginScreenState extends State<LoginScreen>
   bool _busy = false;
   bool _showPassword = false;
   bool _remember = true;
-  bool _asAdmin = false;
   String? _error;
   late final AnimationController _marquee;
 
@@ -65,13 +59,6 @@ class _LoginScreenState extends State<LoginScreen>
         await auth.register(_name.text, _email.text, _password.text);
       } else {
         await auth.signIn(_email.text, _password.text, remember: _remember);
-        if (_asAdmin && !auth.isAdmin) {
-          await auth.signOut();
-          if (mounted) {
-            setState(() => _error = 'This account does not have admin access.');
-          }
-          return;
-        }
       }
     } catch (e) {
       if (mounted) setState(() => _error = errorText(e));
@@ -86,7 +73,6 @@ class _LoginScreenState extends State<LoginScreen>
   void setRemember(bool value) => setState(() => _remember = value);
   void toggleRegistering() => setState(() {
     _registering = !_registering;
-    _asAdmin = false;
     _error = null;
   });
 
@@ -131,10 +117,9 @@ class _BrandPanel extends StatelessWidget {
           decoration: BoxDecoration(
             color: Color(0xFF0B0A1F),
             image: DecorationImage(
-              image: NetworkImage(_brandImage),
+              image: _brandImage,
               fit: BoxFit.cover,
               alignment: Alignment.center,
-              onError: _ignoreBrandImageError,
             ),
           ),
         ),
@@ -181,10 +166,10 @@ class _BrandPanel extends StatelessWidget {
                 const SizedBox(height: 48),
                 SizedBox(
                   height: 260,
-                  child: ClipRect(child: _TestimonialMarquee(state)),
+                  child: ClipRect(child: _FeatureMarquee(state)),
                 ),
                 const SizedBox(height: 24),
-                const _TrustMarks(),
+                const _FeatureMarks(),
                 const SizedBox(height: 32),
                 const Text(
                   '© 2026 AcadLink, Inc. All rights reserved.',
@@ -582,22 +567,31 @@ class _LightGlow extends StatelessWidget {
   );
 }
 
-class _TestimonialMarquee extends StatelessWidget {
-  const _TestimonialMarquee(this.state);
+class _FeatureMarquee extends StatelessWidget {
+  const _FeatureMarquee(this.state);
   final _LoginScreenState state;
+
+  static const _features = [
+    (
+      Icons.calendar_month_rounded,
+      'Timetable',
+      'Plan classes and repeating sessions, then see your whole week at a glance.',
+    ),
+    (
+      Icons.menu_book_rounded,
+      'Notes library',
+      'Search approved course notes and open files straight from the app.',
+    ),
+    (
+      Icons.campaign_rounded,
+      'Announcements',
+      'Read reviewed campus updates and send your own to admins for approval.',
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
-    final cards = const [
-      '“AcadLink keeps every class, deadline and update in one calm place.”',
-      '“The new timetable flow is clear, fast and easy to share.”',
-      '“Everything our team needs to stay organised is finally together.”',
-    ];
-    final names = const [
-      ('Maya Chen', 'Student, Northbridge'),
-      ('Ravi Shah', 'Course Lead'),
-      ('Leila Grant', 'Academic Mentor'),
-    ];
     return AnimatedBuilder(
       animation: state._marquee,
       builder: (context, _) {
@@ -616,10 +610,10 @@ class _TestimonialMarquee extends StatelessWidget {
                     .map(
                       (i) => Padding(
                         padding: const EdgeInsets.only(right: 16),
-                        child: _TestimonialCard(
-                          cards[i],
-                          names[i].$1,
-                          names[i].$2,
+                        child: _FeatureCard(
+                          _features[i].$1,
+                          _features[i].$2,
+                          _features[i].$3,
                         ),
                       ),
                     )
@@ -633,9 +627,10 @@ class _TestimonialMarquee extends StatelessWidget {
   }
 }
 
-class _TestimonialCard extends StatelessWidget {
-  const _TestimonialCard(this.quote, this.name, this.role);
-  final String quote, name, role;
+class _FeatureCard extends StatelessWidget {
+  const _FeatureCard(this.icon, this.title, this.description);
+  final IconData icon;
+  final String title, description;
   @override
   Widget build(BuildContext context) => Container(
     width: 260,
@@ -649,62 +644,45 @@ class _TestimonialCard extends StatelessWidget {
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: const Color(0x1FFFFFFF),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, color: const Color(0xFFFFC27A), size: 22),
+        ),
+        const Spacer(),
         Text(
-          quote,
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            color: Color(0xDDFFFFFF),
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          description,
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Color(0xCCFFFFFF),
             fontSize: 14,
             height: 20 / 14,
           ),
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    role,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0x78FFFFFF),
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: const Color(0xFF7C6DB1),
-              child: Text(
-                name.split(' ').map((e) => e[0]).take(2).join(),
-                style: const TextStyle(color: Colors.white, fontSize: 11),
-              ),
-            ),
-          ],
         ),
       ],
     ),
   );
 }
 
-class _TrustMarks extends StatelessWidget {
-  const _TrustMarks();
+class _FeatureMarks extends StatelessWidget {
+  const _FeatureMarks();
   @override
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 338),
@@ -714,9 +692,14 @@ class _TrustMarks extends StatelessWidget {
           children: [
             Expanded(child: Divider(color: Color(0x38FFFFFF))),
             SizedBox(width: 8),
-            Text(
-              'Trusted across campus',
-              style: TextStyle(color: Colors.white, fontSize: 13),
+            Flexible(
+              child: Text(
+                'Everything in one place',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white, fontSize: 13),
+              ),
             ),
             SizedBox(width: 8),
             Expanded(child: Divider(color: Color(0x38FFFFFF))),
@@ -728,12 +711,10 @@ class _TrustMarks extends StatelessWidget {
           spacing: 20,
           runSpacing: 14,
           children: const [
-            _Mark(Icons.auto_awesome, 'Northbridge'),
-            _Mark(Icons.waves, 'Lantern'),
-            _Mark(Icons.hexagon_outlined, 'Velum'),
-            _Mark(Icons.change_history, 'Orrick'),
-            _Mark(Icons.blur_circular, 'Tessa'),
-            _Mark(Icons.public, 'Quarra'),
+            _Mark(Icons.calendar_month_rounded, 'Timetable'),
+            _Mark(Icons.menu_book_rounded, 'Course notes'),
+            _Mark(Icons.campaign_rounded, 'Announcements'),
+            _Mark(Icons.flag_rounded, 'Reports'),
           ],
         ),
       ],
@@ -849,10 +830,9 @@ class _MobileLogin extends StatelessWidget {
             decoration: const BoxDecoration(
               color: Color(0xFF0B0A1F),
               image: DecorationImage(
-                image: NetworkImage(_brandImage),
+                image: _brandImage,
                 fit: BoxFit.cover,
                 alignment: Alignment.topCenter,
-                onError: _ignoreBrandImageError,
               ),
             ),
             child: const SafeArea(
@@ -882,10 +862,9 @@ class _MobileLogin extends StatelessWidget {
             decoration: const BoxDecoration(
               color: Color(0xFF0B0A1F),
               image: DecorationImage(
-                image: NetworkImage(_brandImage),
+                image: _brandImage,
                 fit: BoxFit.cover,
                 alignment: Alignment.bottomCenter,
-                onError: _ignoreBrandImageError,
               ),
             ),
             child: Column(
@@ -893,10 +872,10 @@ class _MobileLogin extends StatelessWidget {
               children: [
                 SizedBox(
                   height: 260,
-                  child: ClipRect(child: _TestimonialMarquee(state)),
+                  child: ClipRect(child: _FeatureMarquee(state)),
                 ),
                 const SizedBox(height: 24),
-                const _TrustMarks(),
+                const _FeatureMarks(),
                 const SizedBox(height: 32),
                 const Text(
                   '© 2026 AcadLink, Inc. All rights reserved.',

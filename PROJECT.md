@@ -23,13 +23,21 @@ The repository contains two applications:
 | Check | Status |
 |---|---|
 | Backend tests (`pytest`) | ✅ 39 passed |
-| Frontend tests (`flutter test`) | ✅ 13 passed |
+| Frontend tests (`flutter test`) | ✅ 15 passed |
 | `flutter analyze` | ✅ 0 errors/warnings, 13 info lints (`material.dart` SDK deprecation notice) |
 | `flutter build web --release` | ✅ builds to `frontend/build/web` |
 | Databases | MySQL schema via Alembic revision `6713e6d625cb` (initial schema) |
 | Git repository | ✅ initialized in root (`main` branch), baseline commit `03f220b`, root `.gitignore` |
 
 ### Completed in this cycle (2026-12-18)
+
+**Step 2 — Login/brand polish**
+- Bundled the brand photo locally as `frontend/assets/login_brand.webp` (51.5 KB, downloaded from the former CloudFront URL) and declared it in `pubspec.yaml`; `login_screen.dart` now uses `AssetImage('assets/login_brand.webp')` for the desktop panel and both mobile header/footer bands. No network request, no `onError` fallback needed; verified the asset is emitted in `build/web`.
+- Replaced the fake testimonial marquee (`Maya Chen / Northbridge`, etc.) and fake "Trusted across campus" companies with real AcadLink feature highlights: three marquee cards (**Timetable**, **Notes library**, **Announcements**) and a row of feature marks (**Timetable**, **Course notes**, **Announcements**, **Reports**) under "Everything in one place". Internals renamed `_FeatureMarquee`, `_FeatureCard`, `_FeatureMarks`.
+- Made the feature-marks heading `Flexible` with ellipsis so it can't overflow on narrow viewports/test fonts (this fixed an 8.8px overflow caught by the phone test).
+- Removed the dead hidden `_asAdmin` flag and admin-login check from `LoginScreen`; admins now sign in through the normal form and reach the Admin tab via the existing role-based router/tab. Added a widget test for admin login through the form.
+- Kept the Terms / Privacy / Support info dialogs (no external policy pages exist yet); they contain real descriptions of how AcadLink handles content and data.
+- Added a widget test asserting the bundled brand asset loads and that placeholder names are gone.
 
 **Step 1 — Repository hygiene & secrets**
 - Added root `.gitignore` (ignores `.vs/`, `.vscode/`, env files except `.env.example`, logs, `backend/uploads/`, `.venv`, caches, `frontend/android/build/`, and the unrelated root leftovers).
@@ -128,6 +136,7 @@ Acadlink/
 │  ├─ test/widget_test.dart        model, ApiClient, auth, login, reports, admin tests
 │  ├─ web/, android/, windows/     platform shells (web title/manifest = AcadLink)
 │  ├─ assets/icon.png              launcher icon source
+│  ├─ assets/login_brand.webp      bundled login brand photo (keyhole light)
 │  ├─ pubspec.yaml, analysis_options.yaml, README.md
 ├─ zentrade-faq.html               unrelated leftover file (not part of AcadLink)
 ├─ firebase-debug.log              empty leftover file
@@ -265,7 +274,7 @@ Shell adapts at ≥800px: `NavigationRail` on wide screens, bottom `NavigationBa
 
 | Screen | Capabilities |
 |---|---|
-| Login (`login_screen.dart`) | Sign in / register toggle; responsive brand panel (desktop ≥740px split, mobile stacked) with looping testimonial marquee; email validation; show/hide password; Remember me; Forgot password help dialog; Terms/Privacy/Support dialogs; admin-check on admin login? (there's an `_asAdmin` flag not currently exposed in UI) |
+| Login (`login_screen.dart`) | Sign in / register toggle; responsive brand panel (desktop ≥740px split, mobile stacked) with bundled brand photo and looping feature-highlight marquee (Timetable, Notes library, Announcements) + feature marks; email validation; show/hide password; Remember me; Forgot password help dialog; Terms/Privacy/Support info dialogs; admins sign in via the normal form and get the Admin tab from the router/tab logic |
 | Timetable (`timetable_screen.dart`, `event_dialog.dart`) | Week navigation (Mon–Sun), Today, per-day add, event cards with colour bar/location/time/repeat marker, edit/delete with confirm, colour picker, weekly repeat day chips, validation end > start |
 | Notes (`notes_screen.dart`) | Tabs Browse / My uploads; search title/course/description + course filter; upload dialog (file picker with extensions whitelist, title auto-fill from filename, course, description); moderation status + rejection reason on own uploads; open via signed URL; delete own (or any as admin) |
 | Announcements (`announcements_screen.dart`) | Tabs All / My posts; create dialog (title, optional course default "All Courses", priority segmented, content); delete own/admin; priority + moderation chips; rejection reason |
@@ -276,7 +285,7 @@ Shell adapts at ≥800px: `NavigationRail` on wide screens, bottom `NavigationBa
 ### 6.4 App configuration notes
 
 - Theme: Material 3, seed `#3B82F6`, light + dark, `OutlineInputBorder` inputs.
-- Login brand image is a remote CloudFront URL (`_brandImage` constant) — decorative, errors ignored via `onError`. Works offline by showing dark background.
+- Login brand image is bundled at `assets/login_brand.webp` and referenced through `const _brandImage = AssetImage('assets/login_brand.webp')`; declared in `pubspec.yaml` `flutter.assets`. Works offline with no network dependency.
 - Android manifest: `INTERNET` permission; `<queries>` allow `VIEW` of http/https for `url_launcher`. Debug builds allow plain http; release needs HTTPS.
 - Launcher icon configured via `flutter_launcher_icons` using `assets/icon.png` (Android `launcher_icon`, iOS true).
 
@@ -336,11 +345,11 @@ flutter build web --release
 - `test_notes.py`: student upload pending, admin upload auto-approved, moderation flow, search/filter, download link scoping, link stops after rejection, attachment vs inline headers, bad file types/oversize/empty, filename path tricks, delete permissions.
 - `test_moderation.py`: announcement moderation/auto-approve/filters/validate/delete, full reports flow (mine, admin filter, escalate, resolve, 409), admin stats, admin user management, health.
 
-### Frontend — 13 tests (`test/widget_test.dart`)
+### Frontend — 15 tests (`test/widget_test.dart`)
 - Models: weekly recurrence occurrence, one-off event, report status API names.
 - ApiClient: FastAPI validation error formatting, bearer token + 401 callback.
 - AuthState: remember false/true token persistence.
-- App: login flow to timetable (student has no Admin tab), forgot-password dialog, My Reports rendering, admin notes queue status filtering, phone-sized login layout without overflow, admin sees Admin tab.
+- App: login flow to timetable (student has no Admin tab), forgot-password dialog, My Reports rendering, admin notes queue status filtering, bundled brand asset + real feature highlights (no placeholder names), admin sign-in from the login form, phone-sized login layout without overflow, admin sees Admin tab.
 
 ---
 
@@ -368,6 +377,7 @@ flutter build web --release
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | **Step 2 done:** bundled brand photo as `assets/login_brand.webp` (no remote CloudFront dependency), replaced fake testimonials/trust marks with real AcadLink feature highlights, removed hidden `_asAdmin` login flag, kept footer info dialogs, added feature/asset + admin-login widget tests (13 → 15 passing). |
 | 2026-12-18 | **Step 1 done:** added root `.gitignore`, initialized git (`main`) with baseline commit `03f220b` (109 files), audited secrets (no leaks outside ignored `backend/.env`; DB password still owner-rotatable), kept unrelated leftovers on disk but ignored, confirmed uploaded PDF matches a real `notes` row. |
 | 2026-12-18 | Initial full-project audit and fixes: login overflow/responsive fixes, remember-me wiring, test repairs (6+1 → 13 passing), backend download-token guard, My Reports tab, admin queue status filters, CLI `set-password`, login placeholder cleanup, AsyncList `setState` Future bug fix, web title/manifest branding, new tests. Created `PROJECT.md`. |
 
@@ -383,11 +393,11 @@ Work through these step by step; tick items and update the changelog as each com
 - [x] Added root `.gitignore` and initialized git (`main`, baseline commit `03f220b`); also ignored `frontend/android/build/` which slipped past the nested gitignore.
 - [x] Confirmed `backend/.env` is untracked and `backend/.env.example` is the tracked, documented template.
 
-### Step 2 — Login/brand polish
-- [ ] Replace remote CloudFront brand image with a bundled `assets/` image (remove network dependency).
-- [ ] Replace obviously placeholder social proof (testimonial names/companies "Northbridge, Lantern, Velum…") with real AcadLink feature highlights or remove.
-- [ ] Remove or expose the hidden `_asAdmin` login flag; decide whether admin login needs special handling.
-- [ ] Decide whether to keep footer info dialogs or link to real policy pages.
+### Step 2 — Login/brand polish ✅ (2026-12-18)
+- [x] Replaced the remote CloudFront brand image with bundled `assets/login_brand.webp` (`AssetImage`, declared in `pubspec.yaml`, verified in the web build).
+- [x] Replaced the fake testimonials ("Maya Chen / Northbridge", etc.) and fake "Trusted across campus" marks with real AcadLink feature cards/marks (Timetable, Notes library / Course notes, Announcements, Reports).
+- [x] Removed the hidden `_asAdmin` login flag and admin-access check; admin login uses the normal form and role-based routing/tab visibility (covered by a new widget test).
+- [x] Kept the Terms / Privacy / Support info dialogs (real in-app explanations; no external policy pages exist yet).
 
 ### Step 3 — Backend hardening
 - [ ] Add login/register rate limiting (or document deployment-level throttling).

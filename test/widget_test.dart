@@ -7,6 +7,7 @@ import 'package:acadlink/screens/report_screen.dart';
 import 'package:acadlink/services/api_client.dart';
 import 'package:acadlink/services/auth_state.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -304,6 +305,80 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Approved note'), findsOneWidget);
       expect(find.text('Pending note'), findsNothing);
+    });
+
+    testWidgets('login screen uses the bundled brand image and real feature highlights', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+
+      final api = ApiClient(baseUrl: 'http://test');
+      final auth = AuthState(api);
+      await auth.restore();
+
+      await tester.pumpWidget(AcadLinkApp(api: api, auth: auth));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Everything in one place'), findsOneWidget);
+      expect(find.text('Notes library'), findsWidgets);
+      expect(find.text('Announcements'), findsWidgets);
+      expect(find.text('Maya Chen'), findsNothing);
+      expect(find.text('Northbridge'), findsNothing);
+      expect(find.text('Trusted across campus'), findsNothing);
+
+      final asset = await rootBundle.load('assets/login_brand.webp');
+      expect(asset.lengthInBytes, greaterThan(0));
+    });
+
+    testWidgets('admin can sign in from the login screen and see the admin tab', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          if (request.url.path == '/api/auth/login') {
+            return http.Response(
+              jsonEncode({'access_token': 't', 'token_type': 'bearer', 'user': _user(role: 'admin')}),
+              200,
+            );
+          }
+          if (request.url.path == '/api/timetable/events') return http.Response('[]', 200);
+          if (request.url.path == '/api/admin/stats') {
+            return http.Response(
+              jsonEncode({
+                'pending_notes': 0,
+                'pending_announcements': 0,
+                'total_users': 1,
+                'active_reports': 0,
+                'recent_activity': [],
+              }),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        }),
+      );
+      final auth = AuthState(api);
+      await auth.restore();
+
+      await tester.pumpWidget(AcadLinkApp(api: api, auth: auth));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'sam@uni.edu');
+      await tester.enterText(find.byType(TextFormField).at(1), 'correct-horse-1');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+
+      expect(auth.isAdmin, isTrue);
+      expect(find.text('Admin'), findsOneWidget);
     });
 
     testWidgets('login screen fits on a phone-sized viewport', (tester) async {
