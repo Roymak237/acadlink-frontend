@@ -58,8 +58,13 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                   key: _mineKey,
                   loadPage: (page) => api.myAnnouncements(page: page),
                   emptyText: "You haven't posted any announcements.",
-                  itemBuilder: (context, item, reload) =>
-                      _AnnouncementCard(item: item, canDelete: true, showStatus: true, onChanged: reload),
+                  itemBuilder: (context, item, reload) => _AnnouncementCard(
+                    item: item,
+                    canDelete: true,
+                    canEdit: item.status == ModerationStatus.pending,
+                    showStatus: true,
+                    onChanged: reload,
+                  ),
                 ),
               ]),
             ),
@@ -76,10 +81,17 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
 }
 
 class _AnnouncementCard extends StatelessWidget {
-  const _AnnouncementCard({required this.item, required this.canDelete, required this.onChanged, this.showStatus = false});
+  const _AnnouncementCard({
+    required this.item,
+    required this.canDelete,
+    required this.onChanged,
+    this.canEdit = false,
+    this.showStatus = false,
+  });
 
   final Announcement item;
   final bool canDelete;
+  final bool canEdit;
   final bool showStatus;
   final VoidCallback onChanged;
 
@@ -88,6 +100,16 @@ class _AnnouncementCard extends StatelessWidget {
     if (!await confirm(context, 'Delete announcement?', '"${item.title}" will be removed.')) return;
     if (!context.mounted) return;
     if (await runGuarded(context, () => api.deleteAnnouncement(item.id), success: 'Announcement deleted')) onChanged();
+  }
+
+  Future<void> _edit(BuildContext context) async {
+    final updated = await showDialog<Announcement>(
+      context: context,
+      builder: (_) => _AnnouncementDialog(existing: item),
+    );
+    if (updated == null || !context.mounted) return;
+    showSnack(context, 'Announcement updated. It stays pending until an admin approves it.');
+    onChanged();
   }
 
   @override
@@ -103,6 +125,13 @@ class _AnnouncementCard extends StatelessWidget {
               Expanded(child: Text(item.title, style: theme.textTheme.titleMedium)),
               StatusChip.priority(item.priority),
               if (showStatus) ...[const SizedBox(width: 4), StatusChip.moderation(item.status)],
+              if (canEdit)
+                IconButton(
+                  tooltip: 'Edit',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => _edit(context),
+                ),
               if (canDelete)
                 IconButton(
                   tooltip: 'Delete',
@@ -129,7 +158,9 @@ class _AnnouncementCard extends StatelessWidget {
 }
 
 class _AnnouncementDialog extends StatefulWidget {
-  const _AnnouncementDialog();
+  const _AnnouncementDialog({this.existing});
+
+  final Announcement? existing;
 
   @override
   State<_AnnouncementDialog> createState() => _AnnouncementDialogState();
@@ -137,12 +168,22 @@ class _AnnouncementDialog extends StatefulWidget {
 
 class _AnnouncementDialogState extends State<_AnnouncementDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _title = TextEditingController();
-  final _course = TextEditingController();
-  final _content = TextEditingController();
-  Priority _priority = Priority.medium;
+  late final TextEditingController _title;
+  late final TextEditingController _course;
+  late final TextEditingController _content;
+  late Priority _priority;
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _title = TextEditingController(text: existing?.title ?? '');
+    _course = TextEditingController(text: existing?.course ?? '');
+    _content = TextEditingController(text: existing?.content ?? '');
+    _priority = existing?.priority ?? Priority.medium;
+  }
 
   @override
   void dispose() {
@@ -159,13 +200,26 @@ class _AnnouncementDialogState extends State<_AnnouncementDialog> {
       _error = null;
     });
     try {
-      final created = await context.read<ApiClient>().createAnnouncement(
-            title: _title.text.trim(),
-            course: _course.text.trim().isEmpty ? 'All Courses' : _course.text.trim(),
-            content: _content.text.trim(),
-            priority: _priority,
-          );
-      if (mounted) Navigator.pop(context, created);
+      final api = context.read<ApiClient>();
+      final title = _title.text.trim();
+      final course = _course.text.trim().isEmpty ? 'All Courses' : _course.text.trim();
+      final content = _content.text.trim();
+      final existing = widget.existing;
+      final saved = existing == null
+          ? await api.createAnnouncement(
+              title: title,
+              course: course,
+              content: content,
+              priority: _priority,
+            )
+          : await api.updateAnnouncement(
+              existing.id,
+              title: title,
+              course: course,
+              content: content,
+              priority: _priority,
+            );
+      if (mounted) Navigator.pop(context, saved);
     } catch (e) {
       if (mounted) setState(() => _error = errorText(e));
     } finally {
@@ -177,8 +231,9 @@ class _AnnouncementDialogState extends State<_AnnouncementDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final editing = widget.existing != null;
     return AlertDialog(
-      title: const Text('New announcement'),
+      title: Text(editing ? 'Edit announcement' : 'New announcement'),
       content: SizedBox(
         width: 480,
         child: Form(
@@ -230,7 +285,12 @@ class _AnnouncementDialogState extends State<_AnnouncementDialog> {
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: _busy ? null : _submit, child: const Text('Submit')),
+        FilledButton(
+          onPressed: _busy ? null : _submit,
+          child: _busy
+              ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : Text(widget.existing == null ? 'Submit' : 'Save'),
+        ),
       ],
     );
   }

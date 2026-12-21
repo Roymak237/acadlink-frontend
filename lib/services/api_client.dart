@@ -246,6 +246,18 @@ class ApiClient {
     return Note.fromJson(body as Map<String, dynamic>);
   }
 
+  Future<Note> updateNote(
+    int id, {
+    required String title,
+    required String course,
+    String? description,
+  }) async =>
+      Note.fromJson(await _patch('/notes/$id', {
+        'title': title,
+        'course': course,
+        'description': description,
+      }) as Map<String, dynamic>);
+
   Future<void> deleteNote(int id) => _delete('/notes/$id');
 
   Future<String> noteDownloadUrl(int id) async {
@@ -283,6 +295,20 @@ class ApiClient {
     required Priority priority,
   }) async =>
       Announcement.fromJson(await _post('/announcements', {
+        'title': title,
+        'course': course,
+        'content': content,
+        'priority': priority.name,
+      }) as Map<String, dynamic>);
+
+  Future<Announcement> updateAnnouncement(
+    int id, {
+    required String title,
+    required String course,
+    required String content,
+    required Priority priority,
+  }) async =>
+      Announcement.fromJson(await _patch('/announcements/$id', {
         'title': title,
         'course': course,
         'content': content,

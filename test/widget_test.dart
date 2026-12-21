@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:acadlink/main.dart';
 import 'package:acadlink/models.dart';
 import 'package:acadlink/screens/admin_screen.dart';
+import 'package:acadlink/screens/announcements_screen.dart';
+import 'package:acadlink/screens/notes_screen.dart';
 import 'package:acadlink/screens/report_screen.dart';
 import 'package:acadlink/services/api_client.dart';
 import 'package:acadlink/services/auth_state.dart';
@@ -167,6 +169,64 @@ void main() {
       expect(page.total, 3);
       expect(page.page, 2);
       expect(page.hasMore, isFalse);
+    });
+
+    test('updates a pending note and announcement with PATCH', () async {
+      final seen = <String>[];
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          seen.add('${request.method} ${request.url.path}');
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          if (request.url.path == '/api/notes/7') {
+            expect(body, {'title': 'Fixed title', 'course': 'CS202', 'description': null});
+            return http.Response(
+              jsonEncode({
+                ..._note(id: 7, title: 'Fixed title', status: 'pending'),
+                'course': 'CS202',
+              }),
+              200,
+            );
+          }
+          expect(request.url.path, '/api/announcements/3');
+          expect(body, {
+            'title': 'Updated notice',
+            'course': 'All Courses',
+            'content': 'New body',
+            'priority': 'high',
+          });
+          return http.Response(
+            jsonEncode({
+              'id': 3,
+              'title': 'Updated notice',
+              'course': 'All Courses',
+              'content': 'New body',
+              'priority': 'high',
+              'status': 'pending',
+              'rejection_reason': null,
+              'author_id': 1,
+              'author_name': 'Sam Student',
+              'created_at': '2025-01-01T00:00:00Z',
+              'reviewed_at': null,
+            }),
+            200,
+          );
+        }),
+      );
+
+      final note = await api.updateNote(7, title: 'Fixed title', course: 'CS202', description: null);
+      expect(note.title, 'Fixed title');
+      expect(note.course, 'CS202');
+      final announcement = await api.updateAnnouncement(
+        3,
+        title: 'Updated notice',
+        course: 'All Courses',
+        content: 'New body',
+        priority: Priority.high,
+      );
+      expect(announcement.title, 'Updated notice');
+      expect(announcement.priority, Priority.high);
+      expect(seen, ['PATCH /api/notes/7', 'PATCH /api/announcements/3']);
     });
   });
 
@@ -384,6 +444,169 @@ void main() {
       expect(loadedPages, [1, 2]);
       expect(find.text('Item 3'), findsOneWidget);
       expect(find.text('Load more'), findsNothing);
+    });
+
+    testWidgets('owner can edit a pending note from My uploads', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({'acadlink.token': 't'});
+
+      var current = _note(id: 1, title: 'Original title', status: 'pending');
+      final approved = _note(id: 2, title: 'Approved note', status: 'approved');
+      var patchCalls = 0;
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          final path = request.url.path;
+          if (path == '/api/auth/me') return http.Response(jsonEncode(_user()), 200);
+          if (path == '/api/notes/mine') {
+            return http.Response(
+              jsonEncode({
+                'items': [current, approved],
+                'total': 2,
+                'page': 1,
+                'page_size': 20,
+                'pages': 1,
+              }),
+              200,
+            );
+          }
+          if (request.method == 'PATCH' && path == '/api/notes/1') {
+            patchCalls++;
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(body['title'], 'Updated title');
+            expect(body['description'], 'Updated description');
+            current = {...current, ...body};
+            return http.Response(jsonEncode(current), 200);
+          }
+          return http.Response('[]', 200);
+        }),
+      );
+      final auth = AuthState(api);
+      await auth.restore();
+
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          Provider<ApiClient>.value(value: api),
+          ChangeNotifierProvider<AuthState>.value(value: auth),
+        ],
+        child: const MaterialApp(home: Scaffold(body: NotesScreen())),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('My uploads'));
+      await tester.pumpAndSettle();
+      expect(find.text('Original title'), findsOneWidget);
+      expect(find.text('Approved note'), findsOneWidget);
+      // Only the pending upload can be edited.
+      expect(find.byTooltip('Edit'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit note'), findsOneWidget);
+      final fields = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextFormField));
+      await tester.enterText(fields.at(0), 'Updated title');
+      await tester.enterText(fields.at(2), 'Updated description');
+      await tester.tap(find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(patchCalls, 1);
+      expect(find.text('Updated title'), findsOneWidget);
+      expect(find.text('Original title'), findsNothing);
+    });
+
+    testWidgets('author can edit a pending announcement from My posts', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({'acadlink.token': 't'});
+
+      var current = {
+        'id': 4,
+        'title': 'Original notice',
+        'course': 'All Courses',
+        'content': 'Original body',
+        'priority': 'medium',
+        'status': 'pending',
+        'rejection_reason': null,
+        'author_id': 1,
+        'author_name': 'Sam Student',
+        'created_at': '2025-01-01T00:00:00Z',
+        'reviewed_at': null,
+      };
+      final approved = {
+        ...current,
+        'id': 5,
+        'title': 'Published notice',
+        'status': 'approved',
+      };
+      var patchCalls = 0;
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          final path = request.url.path;
+          if (path == '/api/auth/me') return http.Response(jsonEncode(_user()), 200);
+          if (path == '/api/announcements/mine') {
+            return http.Response(
+              jsonEncode({
+                'items': [current, approved],
+                'total': 2,
+                'page': 1,
+                'page_size': 20,
+                'pages': 1,
+              }),
+              200,
+            );
+          }
+          if (request.method == 'PATCH' && path == '/api/announcements/4') {
+            patchCalls++;
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(body['title'], 'Updated notice');
+            expect(body['content'], 'Updated body');
+            expect(body['priority'], 'high');
+            current = {...current, ...body};
+            return http.Response(jsonEncode(current), 200);
+          }
+          return http.Response('[]', 200);
+        }),
+      );
+      final auth = AuthState(api);
+      await auth.restore();
+
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          Provider<ApiClient>.value(value: api),
+          ChangeNotifierProvider<AuthState>.value(value: auth),
+        ],
+        child: const MaterialApp(home: Scaffold(body: AnnouncementsScreen())),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('My posts'));
+      await tester.pumpAndSettle();
+      expect(find.text('Original notice'), findsOneWidget);
+      expect(find.text('Published notice'), findsOneWidget);
+      expect(find.byTooltip('Edit'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit announcement'), findsOneWidget);
+      final fields = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextFormField));
+      await tester.enterText(fields.at(0), 'Updated notice');
+      await tester.enterText(fields.at(2), 'Updated body');
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('High')));
+      await tester.tap(find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(patchCalls, 1);
+      expect(find.text('Updated notice'), findsOneWidget);
+      expect(find.text('Original notice'), findsNothing);
+      expect(current['priority'], 'high');
     });
 
     testWidgets('login screen uses the bundled brand image and real feature highlights', (tester) async {
