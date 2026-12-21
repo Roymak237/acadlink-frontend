@@ -29,10 +29,13 @@ class UploadFile {
 class ApiClient {
   ApiClient({http.Client? client, String? baseUrl})
       : _http = client ?? http.Client(),
+        _explicitBaseUrl = baseUrl,
         baseUrl = baseUrl ?? AppConfig.apiBaseUrl;
 
   final http.Client _http;
-  final String baseUrl;
+  final String? _explicitBaseUrl;
+  String baseUrl;
+  String? _resolvedBaseUrl;
   static const _timeout = Duration(seconds: 30);
 
   String? token;
@@ -54,14 +57,28 @@ class ApiClient {
       };
 
   Future<dynamic> _send(Future<http.Response> Function() request) async {
-    http.Response res;
-    try {
-      res = await request().timeout(_timeout);
-    } on TimeoutException {
-      throw ApiException('The server took too long to respond.');
-    } on http.ClientException {
-      throw ApiException("Can't reach the server at $baseUrl. Is the backend running?");
+    final candidates = _explicitBaseUrl != null
+        ? <String>[_explicitBaseUrl]
+        : _resolvedBaseUrl != null
+            ? [_resolvedBaseUrl!]
+            : AppConfig.apiBaseUrls;
+    http.Response? res;
+    ApiException? failure;
+    for (final candidate in candidates) {
+      baseUrl = candidate;
+      try {
+        res = await request().timeout(_timeout);
+        _resolvedBaseUrl = candidate;
+        break;
+      } on TimeoutException {
+        failure = ApiException('The server took too long to respond.');
+      } on http.ClientException {
+        failure = ApiException(
+          "Can't reach the server at $candidate. Is the backend running?",
+        );
+      }
     }
+    if (res == null) throw failure!;
     return _decode(res);
   }
 
@@ -167,14 +184,15 @@ class ApiClient {
     String? description,
     required UploadFile file,
   }) async {
-    final request = http.MultipartRequest('POST', _uri('/notes'))
-      ..headers.addAll(_headers)
-      ..fields['title'] = title
-      ..fields['course'] = course
-      ..files.add(http.MultipartFile.fromBytes('file', file.bytes, filename: file.name));
-    if (description != null && description.isNotEmpty) request.fields['description'] = description;
-
-    final body = await _send(() async => http.Response.fromStream(await _http.send(request)));
+    final body = await _send(() async {
+      final request = http.MultipartRequest('POST', _uri('/notes'))
+        ..headers.addAll(_headers)
+        ..fields['title'] = title
+        ..fields['course'] = course
+        ..files.add(http.MultipartFile.fromBytes('file', file.bytes, filename: file.name));
+      if (description != null && description.isNotEmpty) request.fields['description'] = description;
+      return http.Response.fromStream(await _http.send(request));
+    });
     return Note.fromJson(body as Map<String, dynamic>);
   }
 

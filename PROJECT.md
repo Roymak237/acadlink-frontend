@@ -23,7 +23,7 @@ The repository contains two applications:
 | Check | Status |
 |---|---|
 | Backend tests (`pytest`) | ✅ 39 passed |
-| Frontend tests (`flutter test`) | ✅ 15 passed |
+| Frontend tests (`flutter test`) | ✅ 16 passed |
 | `flutter analyze` | ✅ 0 errors/warnings, 13 info lints (`material.dart` SDK deprecation notice) |
 | `flutter build web --release` | ✅ builds to `frontend/build/web` |
 | Android debug build (`flutter build apk --debug`) | ✅ built, installed, and launched on TECNO KM5 (Android 15 / API 35) |
@@ -31,6 +31,12 @@ The repository contains two applications:
 | Git repository | ✅ initialized in root (`main` branch), baseline commit `03f220b`, root `.gitignore` |
 
 ### Completed in this cycle (2026-12-18 – 2026-12-21)
+
+**Login glass redesign & health alias (2026-12-21)**
+- Backend: added `GET /health` as an alias of `GET /api/health` (both return `{"status": "ok"}`) and extended `test_health`; verified the running local server now answers both routes with 200.
+- Login screen (`frontend/lib/screens/login_screen.dart`): changed from an opaque two-column/mobile-block layout to a full-bleed `assets/login_brand.webp` background with a dark readability gradient, a frosted translucent glass auth card (`BackdropFilter` + 82%-opaque white fill), and high-contrast colored typography/inputs (deep navy headings, slate body text, blue accents/icons/focus rings, blue primary button, red error text). Mobile now scrolls over the same background with the glass card, marquee, and feature marks.
+- Widget test now also asserts the translucent `BackdropFilter` glass panel is present.
+- Physical-phone API reachability: Android requests now try `http://127.0.0.1:8000` first (works after `adb reverse tcp:8000 tcp:8000`, verified set on the TECNO phone) and fall back to the emulator host alias `http://10.0.2.2:8000` when localhost is refused; `API_BASE_URL` overrides still win. `ApiClient` now retries across those candidate hosts on transport errors (`TimeoutException` / `ClientException`), including note uploads. Added a unit test covering the fallback (15 → 16 tests).
 
 **Android build compatibility (2026-12-21)**
 - Migrated the Android Gradle setup for AGP 9: AGP `9.1.1 → 9.3.1`, Kotlin Gradle Plugin `2.2.20 → 2.4.20`, Gradle wrapper `8.13 → 9.5.0`. Set `android.builtInKotlin=false` and `android.newDsl=false` in `android/gradle.properties` for plugin compatibility, and moved the app's Kotlin JVM target to the `kotlin { compilerOptions { jvmTarget = JVM_17 } }` DSL (removed obsolete `kotlinOptions`).
@@ -282,7 +288,7 @@ Shell adapts at ≥800px: `NavigationRail` on wide screens, bottom `NavigationBa
 
 | Screen | Capabilities |
 |---|---|
-| Login (`login_screen.dart`) | Sign in / register toggle; responsive brand panel (desktop ≥740px split, mobile stacked) with bundled brand photo and looping feature-highlight marquee (Timetable, Notes library, Announcements) + feature marks; email validation; show/hide password; Remember me; Forgot password help dialog; Terms/Privacy/Support info dialogs; admins sign in via the normal form and get the Admin tab from the router/tab logic |
+| Login (`login_screen.dart`) | Sign in / register toggle; responsive full-bleed brand photo background with dark gradient and frosted translucent glass auth card; looping feature-highlight marquee (Timetable, Notes library, Announcements) + feature marks; high-contrast navy/slate/blue text and focus colors; email validation; show/hide password; Remember me; Forgot password help dialog; Terms/Privacy/Support info dialogs; admins sign in via the normal form and get the Admin tab from the router/tab logic |
 | Timetable (`timetable_screen.dart`, `event_dialog.dart`) | Week navigation (Mon–Sun), Today, per-day add, event cards with colour bar/location/time/repeat marker, edit/delete with confirm, colour picker, weekly repeat day chips, validation end > start |
 | Notes (`notes_screen.dart`) | Tabs Browse / My uploads; search title/course/description + course filter; upload dialog (file picker with extensions whitelist, title auto-fill from filename, course, description); moderation status + rejection reason on own uploads; open via signed URL; delete own (or any as admin) |
 | Announcements (`announcements_screen.dart`) | Tabs All / My posts; create dialog (title, optional course default "All Courses", priority segmented, content); delete own/admin; priority + moderation chips; rejection reason |
@@ -296,7 +302,7 @@ Shell adapts at ≥800px: `NavigationRail` on wide screens, bottom `NavigationBa
 - Login brand image is bundled at `assets/login_brand.webp` and referenced through `const _brandImage = AssetImage('assets/login_brand.webp')`; declared in `pubspec.yaml` `flutter.assets`. Works offline with no network dependency.
 - Android manifest: `INTERNET` permission; `<queries>` allow `VIEW` of http/https for `url_launcher`. Debug builds allow plain http; release needs HTTPS.
 - Android Gradle: AGP `9.3.1`, Kotlin plugin `2.4.20`, Gradle `9.5.0`, Java/Kotlin target 17, `android.builtInKotlin=false` and `android.newDsl=false` in `android/gradle.properties`. Flutter's Gradle plugin auto-applies the Kotlin Android plugin where a module omits it.
-- Physical Android device API URL: the default `http://10.0.2.2:8000` only works on emulators. For a USB phone either run `adb reverse tcp:8000 tcp:8000` and pass `--dart-define=API_BASE_URL=http://127.0.0.1:8000`, or bind the backend to `--host 0.0.0.0` (plus firewall rule) and pass the PC's LAN IP, e.g. `--dart-define=API_BASE_URL=http://192.168.1.153:8000`.
+- Physical Android device API URL: Android defaults to trying `http://127.0.0.1:8000` first (works on USB phone/emulator after `adb reverse tcp:8000 tcp:8000`), then falls back to `http://10.0.2.2:8000` (emulator). For Wi-Fi LAN use, bind the backend with `--host 0.0.0.0` (plus firewall rule) and pass `--dart-define=API_BASE_URL=http://192.168.1.153:8000`.
 - Launcher icon configured via `flutter_launcher_icons` using `assets/icon.png` (Android `launcher_icon`; web/windows icon generation enabled; iOS disabled).
 
 ---
@@ -316,7 +322,7 @@ Copy-Item .env.example .env          # then edit DATABASE_URL and JWT_SECRET
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
-Health: `http://localhost:8000/api/health` · Docs: `http://localhost:8000/docs`
+Health: `http://localhost:8000/api/health` (also available at `/health`) · Docs: `http://localhost:8000/docs`
 
 ### Frontend
 
@@ -355,9 +361,9 @@ flutter build web --release
 - `test_notes.py`: student upload pending, admin upload auto-approved, moderation flow, search/filter, download link scoping, link stops after rejection, attachment vs inline headers, bad file types/oversize/empty, filename path tricks, delete permissions.
 - `test_moderation.py`: announcement moderation/auto-approve/filters/validate/delete, full reports flow (mine, admin filter, escalate, resolve, 409), admin stats, admin user management, health.
 
-### Frontend — 15 tests (`test/widget_test.dart`)
+### Frontend — 16 tests (`test/widget_test.dart`)
 - Models: weekly recurrence occurrence, one-off event, report status API names.
-- ApiClient: FastAPI validation error formatting, bearer token + 401 callback.
+- ApiClient: FastAPI validation error formatting, bearer token + 401 callback, Android localhost→emulator host fallback.
 - AuthState: remember false/true token persistence.
 - App: login flow to timetable (student has no Admin tab), forgot-password dialog, My Reports rendering, admin notes queue status filtering, bundled brand asset + real feature highlights (no placeholder names), admin sign-in from the login form, phone-sized login layout without overflow, admin sees Admin tab.
 
@@ -387,6 +393,8 @@ flutter build web --release
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | **Phone account creation fix:** Android API base now tries `127.0.0.1:8000` (`adb reverse tcp:8000 tcp:8000`) and falls back to `10.0.2.2:8000`; `ApiClient` retries transport failures across candidates (including multipart uploads); added fallback test (16 passing). |
+| 2026-12-21 | **Login glass redesign & health alias:** added `/health` alias (tested both `/api/health` and `/health`); rebuilt login over full-bleed brand background with translucent frosted glass card and high-contrast navy/slate/blue palette, widget test asserts glass panel. |
 | 2026-12-21 | **Android build fixed:** migrated Gradle to AGP 9.3.1 / Gradle 9.5.0 / Kotlin 2.4.20 with `builtInKotlin`/`newDsl` disabled for plugin compatibility, upgraded plugins (`shared_preferences_android 2.5.5`, `url_launcher_android 6.3.35`, `file_picker 13.6.3`), migrated notes upload to `FilePicker.pickFile()` + `readAsBytes()`, verified debug APK build/install/launch on TECNO KM5 and web build; docs tests unchanged (15 passed). |
 | 2026-12-18 | **Step 2 done:** bundled brand photo as `assets/login_brand.webp` (no remote CloudFront dependency), replaced fake testimonials/trust marks with real AcadLink feature highlights, removed hidden `_asAdmin` login flag, kept footer info dialogs, added feature/asset + admin-login widget tests (13 → 15 passing). |
 | 2026-12-18 | **Step 1 done:** added root `.gitignore`, initialized git (`main`) with baseline commit `03f220b` (109 files), audited secrets (no leaks outside ignored `backend/.env`; DB password still owner-rotatable), kept unrelated leftovers on disk but ignored, confirmed uploaded PDF matches a real `notes` row. |

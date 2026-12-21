@@ -6,6 +6,7 @@ import 'package:acadlink/screens/admin_screen.dart';
 import 'package:acadlink/screens/report_screen.dart';
 import 'package:acadlink/services/api_client.dart';
 import 'package:acadlink/services/auth_state.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,6 +117,29 @@ void main() {
       await expectLater(api.me(), throwsA(isA<ApiException>()));
       expect(seenAuth, 'Bearer abc');
       expect(unauthorized, isTrue);
+    });
+
+    test('falls back from adb reverse localhost to emulator host on Android', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final hosts = <String>[];
+      final api = ApiClient(
+        client: MockClient((request) async {
+          hosts.add(request.url.host);
+          if (request.url.host == '127.0.0.1') {
+            throw http.ClientException('Connection refused', request.url);
+          }
+          return http.Response(
+            jsonEncode({'access_token': 't', 'token_type': 'bearer', 'user': _user()}),
+            200,
+          );
+        }),
+      );
+
+      final (token, _) = await api.login('sam@uni.edu', 'correct-horse-1');
+
+      expect(token, 't');
+      expect(hosts, ['127.0.0.1', '10.0.2.2']);
     });
   });
 
@@ -330,6 +354,7 @@ void main() {
 
       final asset = await rootBundle.load('assets/login_brand.webp');
       expect(asset.lengthInBytes, greaterThan(0));
+      expect(find.byType(BackdropFilter), findsWidgets);
     });
 
     testWidgets('admin can sign in from the login screen and see the admin tab', (tester) async {

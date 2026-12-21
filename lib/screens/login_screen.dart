@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,7 +7,10 @@ import '../services/auth_state.dart';
 import '../widgets/common.dart';
 
 const _brandImage = AssetImage('assets/login_brand.webp');
-const _authBackground = Color(0xFFF7F8FC);
+const _authBackground = Color(0xFF0B0A1F);
+const _headingInk = Color(0xFF0B1B4D);
+const _bodyInk = Color(0xFF334155);
+const _accentBlue = Color(0xFF1D4ED8);
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -83,22 +88,129 @@ class _LoginScreenState extends State<LoginScreen>
       body: LayoutBuilder(
         builder: (context, constraints) {
           final mobile = constraints.maxWidth < 740;
-          if (mobile) return _MobileLogin(this, constraints);
-          return Row(
+          final overlay = mobile
+              ? const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xCC0B0A1F),
+                    Color(0x660B0A1F),
+                    Color(0xD90B0A1F),
+                  ],
+                  stops: [0, 0.42, 1],
+                )
+              : const LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    Color(0xE60B0A1F),
+                    Color(0xB30B0A1F),
+                    Color(0x590B0A1F),
+                  ],
+                  stops: [0, 0.45, 1],
+                );
+          return Stack(
+            fit: StackFit.expand,
             children: [
-              SizedBox(
-                width: constraints.maxWidth * 610 / 1470,
-                child: _BrandPanel(this),
-              ),
-              Expanded(
-                child: ColoredBox(
-                  color: const Color(0xFFFAFBFC),
-                  child: _AuthPanel(this),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  color: _authBackground,
+                  image: DecorationImage(
+                    image: _brandImage,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.center,
+                  ),
                 ),
               ),
+              DecoratedBox(decoration: BoxDecoration(gradient: overlay)),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: _LightGlow(
+                    reduced: MediaQuery.disableAnimationsOf(context),
+                  ),
+                ),
+              ),
+              if (mobile)
+                _MobileLogin(this)
+              else
+                _DesktopLogin(this, constraints),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _DesktopLogin extends StatelessWidget {
+  const _DesktopLogin(this.state, this.constraints);
+  final _LoginScreenState state;
+  final BoxConstraints constraints;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Row(
+        children: [
+          SizedBox(
+            width: constraints.maxWidth * 610 / 1470,
+            child: _BrandPanel(state),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 24),
+              child: Center(
+                child: SingleChildScrollView(
+                  child: _GlassCard(
+                    padding: const EdgeInsets.fromLTRB(36, 34, 36, 20),
+                    child: _AuthPanel(state),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GlassCard extends StatelessWidget {
+  const _GlassCard({
+    required this.child,
+    this.padding = const EdgeInsets.all(24),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(24);
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x40000000),
+            blurRadius: 36,
+            offset: Offset(0, 16),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xD1FFFFFF),
+              borderRadius: radius,
+              border: Border.all(color: const Color(0x80FFFFFF)),
+            ),
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
       ),
     );
   }
@@ -110,84 +222,63 @@ class _BrandPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            color: Color(0xFF0B0A1F),
-            image: DecorationImage(
-              image: _brandImage,
-              fit: BoxFit.cover,
-              alignment: Alignment.center,
-            ),
-          ),
-        ),
-        Positioned.fill(
-          child: IgnorePointer(
-            child: _LightGlow(reduced: MediaQuery.disableAnimationsOf(context)),
-          ),
-        ),
-        SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(32, 32, 24, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _AcadLinkLogo(compact: false),
-                const SizedBox(height: 64),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 338),
-                  child: const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Learn calmly.\nGrow without worry.',
-                        style: TextStyle(
-                          color: Color(0xFFE5E6EE),
-                          fontSize: 30,
-                          height: 1.2,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -1,
-                        ),
-                      ),
-                      SizedBox(height: 12),
-                      Text(
-                        'Stay connected to every timetable, note and team update — with every account sealed and in flow.',
-                        style: TextStyle(
-                          color: Color(0xB3FFFFFF),
-                          fontSize: 16,
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(32, 32, 24, 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _AcadLinkLogo(compact: false),
+            const SizedBox(height: 56),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 338),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Learn calmly.\nGrow without worry.',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 30,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -1,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 48),
-                SizedBox(
-                  height: 260,
-                  child: ClipRect(child: _FeatureMarquee(state)),
-                ),
-                const SizedBox(height: 24),
-                const _FeatureMarks(),
-                const SizedBox(height: 32),
-                const Text(
-                  '© 2026 AcadLink, Inc. All rights reserved.',
-                  style: TextStyle(color: Color(0x80FFFFFF), fontSize: 13),
-                ),
-              ],
+                  SizedBox(height: 12),
+                  Text(
+                    'Stay connected to every timetable, note and team update — with every account sealed and in flow.',
+                    style: TextStyle(
+                      color: Color(0xD9FFFFFF),
+                      fontSize: 16,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+            const SizedBox(height: 40),
+            SizedBox(
+              height: 260,
+              child: ClipRect(child: _FeatureMarquee(state)),
+            ),
+            const SizedBox(height: 20),
+            const _FeatureMarks(),
+            const SizedBox(height: 28),
+            const Text(
+              '© 2026 AcadLink, Inc. All rights reserved.',
+              style: TextStyle(color: Color(0xB3FFFFFF), fontSize: 13),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
 
 class _AuthPanel extends StatelessWidget {
-  const _AuthPanel(this.state, {this.mobile = false});
+  const _AuthPanel(this.state);
   final _LoginScreenState state;
-  final bool mobile;
 
   @override
   Widget build(BuildContext context) {
@@ -202,9 +293,9 @@ class _AuthPanel extends StatelessWidget {
             style: theme.textTheme.headlineSmall?.copyWith(
               fontSize: 32,
               height: 40 / 32,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               letterSpacing: -0.7,
-              color: const Color(0xFF030712),
+              color: _headingInk,
             ),
           ),
           const SizedBox(height: 2),
@@ -215,15 +306,15 @@ class _AuthPanel extends StatelessWidget {
             style: const TextStyle(
               fontSize: 17,
               height: 24 / 17,
-              color: Color(0xFF4A4D54),
+              color: _bodyInk,
             ),
           ),
           const SizedBox(height: 24),
           _SignInForm(state),
-          const SizedBox(height: 24),
+          const SizedBox(height: 22),
           Text.rich(
             TextSpan(
-              style: const TextStyle(fontSize: 14, color: Color(0xFF4A4D54)),
+              style: const TextStyle(fontSize: 14, color: _bodyInk),
               children: [
                 TextSpan(
                   text: state._registering
@@ -237,8 +328,8 @@ class _AuthPanel extends StatelessWidget {
                       state._registering ? 'Sign in' : 'Create an account',
                       style: const TextStyle(
                         fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF030712),
+                        fontWeight: FontWeight.w700,
+                        color: _accentBlue,
                       ),
                     ),
                   ),
@@ -251,35 +342,9 @@ class _AuthPanel extends StatelessWidget {
       ),
     );
 
-    if (mobile) {
-      return Column(
-        children: [content, const SizedBox(height: 20), const _FooterLinks()],
-      );
-    }
-
-    return SafeArea(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final scroll = constraints.maxHeight > 820;
-          return Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: scroll ? 24 : 12,
-                  ),
-                  child: Align(alignment: Alignment.topCenter, child: content),
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 24),
-                child: _FooterLinks(),
-              ),
-            ],
-          );
-        },
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [content, const SizedBox(height: 18), const _FooterLinks()],
     );
   }
 }
@@ -290,7 +355,6 @@ class _SignInForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Form(
       key: state._formKey,
       child: AutofillGroup(
@@ -303,6 +367,7 @@ class _SignInForm extends StatelessWidget {
               TextFormField(
                 controller: state._name,
                 maxLength: 120,
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15),
                 decoration: _inputDecoration(
                   Icons.person,
                   'Enter your full name',
@@ -318,6 +383,7 @@ class _SignInForm extends StatelessWidget {
             TextFormField(
               controller: state._email,
               keyboardType: TextInputType.emailAddress,
+              style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15),
               decoration: _inputDecoration(
                 Icons.mail_outline,
                 'Enter your email',
@@ -341,6 +407,7 @@ class _SignInForm extends StatelessWidget {
             TextFormField(
               controller: state._password,
               obscureText: !state._showPassword,
+              style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15),
               decoration:
                   _inputDecoration(
                     Icons.lock_outline,
@@ -355,6 +422,7 @@ class _SignInForm extends StatelessWidget {
                             ? Icons.visibility_off
                             : Icons.visibility,
                         size: 18,
+                        color: const Color(0xFF2563EB),
                       ),
                       onPressed: state.togglePasswordVisibility,
                     ),
@@ -394,6 +462,12 @@ class _SignInForm extends StatelessWidget {
                           child: Checkbox(
                             value: state._remember,
                             onChanged: (v) => state.setRemember(v ?? false),
+                            activeColor: _accentBlue,
+                            checkColor: Colors.white,
+                            side: const BorderSide(
+                              color: Color(0xFF475569),
+                              width: 1.4,
+                            ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(4),
                             ),
@@ -404,7 +478,10 @@ class _SignInForm extends StatelessWidget {
                         const SizedBox(width: 12),
                         const Text(
                           'Remember me',
-                          style: TextStyle(fontSize: 14),
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Color(0xFF1E293B),
+                          ),
                         ),
                       ],
                     ),
@@ -412,12 +489,12 @@ class _SignInForm extends StatelessWidget {
                   TextButton(
                     onPressed: () => _showPasswordHelp(context),
                     style: TextButton.styleFrom(
-                      foregroundColor: const Color(0xFF030712),
+                      foregroundColor: _accentBlue,
                       padding: EdgeInsets.zero,
                     ),
                     child: const Text(
                       'Forgot password?',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
                 ],
@@ -427,20 +504,31 @@ class _SignInForm extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 state._error!,
-                style: TextStyle(color: theme.colorScheme.error, fontSize: 13),
+                style: const TextStyle(
+                  color: Color(0xFFB91C1C),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
             const SizedBox(height: 20),
             SizedBox(
-              height: 38,
+              height: 40,
               child: ElevatedButton(
                 onPressed: state._busy ? null : state._submit,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF030712),
+                  backgroundColor: _accentBlue,
                   foregroundColor: Colors.white,
+                  disabledBackgroundColor: const Color(0xFF93C5FD),
+                  disabledForegroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.2,
                   ),
                 ),
                 child: state._busy
@@ -462,31 +550,36 @@ class _SignInForm extends StatelessWidget {
 
   Widget _fieldLabel(String label) => Text(
     label,
-    style: const TextStyle(fontSize: 14, color: Color(0xFF4A4D54)),
+    style: const TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: Color(0xFF1E293B),
+    ),
   );
 
   InputDecoration _inputDecoration(IconData icon, String hint) =>
       InputDecoration(
         hintText: hint,
-        prefixIcon: Icon(icon, size: 16, color: const Color(0xFF4E5157)),
+        hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 14),
+        prefixIcon: Icon(icon, size: 18, color: const Color(0xFF2563EB)),
         isDense: true,
         filled: true,
-        fillColor: Colors.white,
+        fillColor: const Color(0xE6FFFFFF),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 12,
           vertical: 11,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFFE5E5E5)),
+          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFFE5E5E5)),
+          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFF9CA3AF)),
+          borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.6),
         ),
       );
 }
@@ -745,20 +838,20 @@ class _Mark extends StatelessWidget {
 }
 
 Future<void> _showPasswordHelp(BuildContext context) => showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Forgot your password?'),
-        content: const Text(
-          "Passwords can't be reset from inside the app. Ask an administrator to reset it for you, then sign in with the new password.",
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Got it'),
-          ),
-        ],
+  context: context,
+  builder: (context) => AlertDialog(
+    title: const Text('Forgot your password?'),
+    content: const Text(
+      "Passwords can't be reset from inside the app. Ask an administrator to reset it for you, then sign in with the new password.",
+    ),
+    actions: [
+      FilledButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Got it'),
       ),
-    );
+    ],
+  ),
+);
 
 class _FooterLinks extends StatelessWidget {
   const _FooterLinks();
@@ -781,110 +874,97 @@ class _FooterLinks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(
-        alignment: WrapAlignment.center,
-        children: [
-          for (final (label, title, body) in const [
-            (
-              'Terms',
-              'Terms of use',
-              "Use AcadLink respectfully. Upload only material you have the right to share, and don't post abusive or misleading content. Admins may remove anything that breaks these rules.",
-            ),
-            (
-              'Privacy',
-              'Privacy',
-              'AcadLink stores your name, email, timetable and uploads to run the service. Your timetable is private to you; notes and announcements are visible to other signed-in users once an admin approves them.',
-            ),
-            (
-              'Support',
-              'Support',
-              'For help with your account, a report or a note that needs removing, contact your course administrator or submit a report from the Report tab.',
-            ),
-          ])
-            TextButton(
-              onPressed: () => _showInfo(context, title, body),
-              style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF4A4D54),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: const TextStyle(fontSize: 14),
-              ),
-              child: Text(label),
-            ),
-        ],
-      );
+    alignment: WrapAlignment.center,
+    children: [
+      for (final (label, title, body) in const [
+        (
+          'Terms',
+          'Terms of use',
+          "Use AcadLink respectfully. Upload only material you have the right to share, and don't post abusive or misleading content. Admins may remove anything that breaks these rules.",
+        ),
+        (
+          'Privacy',
+          'Privacy',
+          'AcadLink stores your name, email, timetable and uploads to run the service. Your timetable is private to you; notes and announcements are visible to other signed-in users once an admin approves them.',
+        ),
+        (
+          'Support',
+          'Support',
+          'For help with your account, a report or a note that needs removing, contact your course administrator or submit a report from the Report tab.',
+        ),
+      ])
+        TextButton(
+          onPressed: () => _showInfo(context, title, body),
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFF1E3A8A),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: const TextStyle(fontSize: 14),
+          ),
+          child: Text(label),
+        ),
+    ],
+  );
 }
 
 class _MobileLogin extends StatelessWidget {
-  const _MobileLogin(this.state, this.constraints);
+  const _MobileLogin(this.state);
   final _LoginScreenState state;
-  final BoxConstraints constraints;
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      child: Column(
-        children: [
-          Container(
-            height: 220,
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              color: Color(0xFF0B0A1F),
-              image: DecorationImage(
-                image: _brandImage,
-                fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: _AcadLinkLogo(compact: true),
+            ),
+            const SizedBox(height: 22),
+            const Text(
+              'Learn calmly.\nGrow without worry.',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 26,
+                height: 1.18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.6,
               ),
             ),
-            child: const SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(24, 20, 24, 24),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: _AcadLinkLogo(compact: true),
-                ),
+            const SizedBox(height: 10),
+            const Text(
+              'Stay connected to every timetable, note and team update.',
+              style: TextStyle(
+                color: Color(0xD9FFFFFF),
+                fontSize: 15,
+                height: 1.4,
               ),
             ),
-          ),
-          ColoredBox(
-            color: const Color(0xFFFAFBFC),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 402),
-                child: _AuthPanel(state, mobile: true),
+            const SizedBox(height: 20),
+            _GlassCard(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+              child: _AuthPanel(state),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              height: 220,
+              child: ClipRect(child: _FeatureMarquee(state)),
+            ),
+            const SizedBox(height: 18),
+            const _FeatureMarks(),
+            const SizedBox(height: 24),
+            const Center(
+              child: Text(
+                '© 2026 AcadLink, Inc. All rights reserved.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xB3FFFFFF), fontSize: 12),
               ),
             ),
-          ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-            decoration: const BoxDecoration(
-              color: Color(0xFF0B0A1F),
-              image: DecorationImage(
-                image: _brandImage,
-                fit: BoxFit.cover,
-                alignment: Alignment.bottomCenter,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  height: 260,
-                  child: ClipRect(child: _FeatureMarquee(state)),
-                ),
-                const SizedBox(height: 24),
-                const _FeatureMarks(),
-                const SizedBox(height: 32),
-                const Text(
-                  '© 2026 AcadLink, Inc. All rights reserved.',
-                  style: TextStyle(color: Color(0x80FFFFFF), fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
