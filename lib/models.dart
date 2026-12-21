@@ -38,13 +38,21 @@ extension ReportStatusLabel on ReportStatus {
 }
 
 class User {
-  User({required this.id, required this.email, required this.name, required this.role, required this.createdAt});
+  User({
+    required this.id,
+    required this.email,
+    required this.name,
+    required this.role,
+    required this.createdAt,
+    this.isActive = true,
+  });
 
   final int id;
   final String email;
   final String name;
   final Role role;
   final DateTime createdAt;
+  final bool isActive;
 
   bool get isAdmin => role == Role.admin;
 
@@ -54,6 +62,7 @@ class User {
         name: json['name'] as String,
         role: _enumByName(Role.values, json['role'] as String, Role.student),
         createdAt: _parseUtc(json['created_at'] as String),
+        isActive: json['is_active'] as bool? ?? true,
       );
 }
 

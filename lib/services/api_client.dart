@@ -366,4 +366,9 @@ class ApiClient {
 
   Future<User> setRole(int userId, Role role) async =>
       User.fromJson(await _patch('/admin/users/$userId/role', {'role': role.name}) as Map<String, dynamic>);
+
+  Future<User> setUserActive(int userId, bool active) async => User.fromJson(
+      await _patch('/admin/users/$userId/status', {'is_active': active}) as Map<String, dynamic>);
+
+  Future<void> deleteUser(int userId) => _delete('/admin/users/$userId');
 }

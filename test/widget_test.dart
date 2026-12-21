@@ -23,6 +23,7 @@ Map<String, dynamic> _user({String role = 'student'}) => {
       'email': 'sam@uni.edu',
       'name': 'Sam Student',
       'role': role,
+      'is_active': true,
       'created_at': '2025-01-01T00:00:00Z',
     };
 
@@ -228,6 +229,29 @@ void main() {
       expect(announcement.priority, Priority.high);
       expect(seen, ['PATCH /api/notes/7', 'PATCH /api/announcements/3']);
     });
+
+    test('admin user status and delete call the admin endpoints', () async {
+      final seen = <String>[];
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          seen.add('${request.method} ${request.url.path} ${request.body}');
+          if (request.method == 'PATCH') {
+            expect(jsonDecode(request.body), {'is_active': false});
+            return http.Response(jsonEncode({..._user(), 'is_active': false}), 200);
+          }
+          return http.Response('', 204);
+        }),
+      );
+
+      final suspended = await api.setUserActive(1, false);
+      expect(suspended.isActive, isFalse);
+      await api.deleteUser(2);
+      expect(seen, [
+        'PATCH /api/admin/users/1/status {"is_active":false}',
+        'DELETE /api/admin/users/2 ',
+      ]);
+    });
   });
 
   group('app', () {
@@ -416,6 +440,94 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Approved note'), findsOneWidget);
       expect(find.text('Pending note'), findsNothing);
+    });
+
+    testWidgets('admin can suspend and delete users from the Users tab', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({'acadlink.token': 't'});
+
+      final me = {..._user(role: 'admin'), 'id': 1, 'email': 'admin@uni.edu', 'name': 'Ada Admin'};
+      var users = [
+        me,
+        {..._user(), 'id': 2, 'email': 'sam@uni.edu', 'name': 'Sam Student'},
+        {..._user(), 'id': 3, 'email': 'blocked@uni.edu', 'name': 'Blocked User', 'is_active': false},
+      ];
+      final calls = <String>[];
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          final path = request.url.path;
+          if (path == '/api/auth/me') return http.Response(jsonEncode(me), 200);
+          if (path == '/api/admin/users') {
+            return http.Response(
+              jsonEncode({
+                'items': users,
+                'total': users.length,
+                'page': 1,
+                'page_size': 20,
+                'pages': 1,
+              }),
+              200,
+            );
+          }
+          if (request.method == 'PATCH' && path == '/api/admin/users/2/status') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            calls.add('PATCH ${body['is_active']}');
+            users = [
+              for (final u in users) u['id'] == 2 ? {...u, 'is_active': body['is_active']} : u,
+            ];
+            return http.Response(jsonEncode(users.firstWhere((u) => u['id'] == 2)), 200);
+          }
+          if (request.method == 'DELETE' && path == '/api/admin/users/3') {
+            calls.add('DELETE 3');
+            users = users.where((u) => u['id'] != 3).toList();
+            return http.Response('', 204);
+          }
+          return http.Response('[]', 200);
+        }),
+      );
+      final auth = AuthState(api);
+      await auth.restore();
+
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          Provider<ApiClient>.value(value: api),
+          ChangeNotifierProvider<AuthState>.value(value: auth),
+        ],
+        child: const MaterialApp(home: Scaffold(body: AdminScreen())),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Users'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sam Student'), findsOneWidget);
+      expect(find.text('Blocked User'), findsOneWidget);
+      expect(find.text('Suspended'), findsOneWidget);
+      expect(find.byTooltip('User actions'), findsNWidgets(2));
+
+      // Suspend the active student through the row menu.
+      await tester.tap(find.byTooltip('User actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Suspend'));
+      await tester.pumpAndSettle();
+      expect(find.text('Suspend user?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Suspend'));
+      await tester.pumpAndSettle();
+      expect(calls, ['PATCH false']);
+      expect(find.text('Suspended'), findsNWidgets(2));
+
+      // Delete the already suspended second account.
+      await tester.tap(find.byTooltip('User actions').at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete user'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete user?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete user'));
+      await tester.pumpAndSettle();
+      expect(calls, ['PATCH false', 'DELETE 3']);
+      expect(find.text('Blocked User'), findsNothing);
     });
 
     testWidgets('paginated list loads the next page on demand', (tester) async {

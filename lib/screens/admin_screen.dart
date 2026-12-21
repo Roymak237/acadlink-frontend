@@ -606,6 +606,53 @@ class _UsersState extends State<_Users> {
     }
   }
 
+  Future<void> _toggleActive(User user, VoidCallback reload) async {
+    final suspend = user.isActive;
+    final ok = await confirm(
+      context,
+      suspend ? 'Suspend user?' : 'Reactivate user?',
+      suspend
+          ? "${user.name} will be signed out and won't be able to log in until reactivated."
+          : '${user.name} will be able to sign in again.',
+      action: suspend ? 'Suspend' : 'Reactivate',
+    );
+    if (!ok || !mounted) return;
+    final api = context.read<ApiClient>();
+    if (await runGuarded(
+      context,
+      () => api.setUserActive(user.id, !suspend),
+      success: suspend ? 'User suspended' : 'User reactivated',
+    )) {
+      reload();
+    }
+  }
+
+  Future<void> _deleteUser(User user, VoidCallback reload) async {
+    final ok = await confirm(
+      context,
+      'Delete user?',
+      '${user.name} and their notes, announcements, reports and timetable will be permanently removed.',
+      action: 'Delete user',
+    );
+    if (!ok || !mounted) return;
+    final api = context.read<ApiClient>();
+    if (await runGuarded(context, () => api.deleteUser(user.id), success: 'User deleted')) reload();
+  }
+
+  Future<void> _onAction(User user, String action, VoidCallback reload) async {
+    switch (action) {
+      case 'role':
+        await _toggleRole(user, reload);
+        break;
+      case 'status':
+        await _toggleActive(user, reload);
+        break;
+      case 'delete':
+        await _deleteUser(user, reload);
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = context.read<ApiClient>();
@@ -634,13 +681,24 @@ class _UsersState extends State<_Users> {
       itemBuilder: (context, user, reload) => Card(
         child: ListTile(
           leading: Icon(user.isAdmin ? Icons.admin_panel_settings : Icons.person),
-          title: Text(user.name),
+          title: Row(children: [
+            Flexible(child: Text(user.name, overflow: TextOverflow.ellipsis)),
+            if (!user.isActive) ...[
+              const SizedBox(width: 8),
+              const StatusChip('Suspended', Colors.red),
+            ],
+          ]),
           subtitle: Text(user.email),
           trailing: user.id == me?.id
               ? const StatusChip('You', Colors.blue)
-              : TextButton(
-                  onPressed: () => _toggleRole(user, reload),
-                  child: Text(user.isAdmin ? 'Remove admin' : 'Make admin'),
+              : PopupMenuButton<String>(
+                  tooltip: 'User actions',
+                  onSelected: (action) => _onAction(user, action, reload),
+                  itemBuilder: (context) => [
+                    PopupMenuItem(value: 'role', child: Text(user.isAdmin ? 'Remove admin' : 'Make admin')),
+                    PopupMenuItem(value: 'status', child: Text(user.isActive ? 'Suspend' : 'Reactivate')),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete user')),
+                  ],
                 ),
         ),
       ),
