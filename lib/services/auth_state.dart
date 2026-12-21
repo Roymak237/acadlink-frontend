@@ -50,8 +50,8 @@ class AuthState extends ChangeNotifier {
     await _store(token, user, remember: remember);
   }
 
-  Future<void> register(String name, String email, String password, {bool remember = true}) async {
-    final (token, user) = await api.register(name.trim(), email.trim(), password);
+  Future<void> register(String name, String email, String password, {String? adminCode, bool remember = true}) async {
+    final (token, user) = await api.register(name.trim(), email.trim(), password, adminCode: adminCode);
     await _store(token, user, remember: remember);
   }
 

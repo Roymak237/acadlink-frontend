@@ -25,6 +25,7 @@ class _LoginScreenState extends State<LoginScreen>
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _adminCode = TextEditingController();
 
   bool _registering = false;
   bool _busy = false;
@@ -48,6 +49,7 @@ class _LoginScreenState extends State<LoginScreen>
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _adminCode.dispose();
     super.dispose();
   }
 
@@ -61,7 +63,7 @@ class _LoginScreenState extends State<LoginScreen>
     final auth = context.read<AuthState>();
     try {
       if (_registering) {
-        await auth.register(_name.text, _email.text, _password.text);
+        await auth.register(_name.text, _email.text, _password.text, adminCode: _adminCode.text);
       } else {
         await auth.signIn(_email.text, _password.text, remember: _remember);
       }
@@ -432,7 +434,12 @@ class _SignInForm extends StatelessWidget {
                     ? AutofillHints.newPassword
                     : AutofillHints.password,
               ],
-              onFieldSubmitted: (_) => state._submit(),
+              textInputAction: state._registering
+                  ? TextInputAction.next
+                  : TextInputAction.done,
+              onFieldSubmitted: state._registering
+                  ? null
+                  : (_) => state._submit(),
               validator: (v) {
                 if (v == null || v.isEmpty) {
                   return 'Enter your password';
@@ -443,6 +450,22 @@ class _SignInForm extends StatelessWidget {
                 return null;
               },
             ),
+            if (state._registering) ...[
+              const SizedBox(height: 15),
+              _fieldLabel('Admin access code (optional)'),
+              const SizedBox(height: 7),
+              TextFormField(
+                controller: state._adminCode,
+                obscureText: !state._showPassword,
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15),
+                decoration: _inputDecoration(
+                  Icons.admin_panel_settings_outlined,
+                  'Leave blank for a student account',
+                ),
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => state._submit(),
+              ),
+            ],
             if (!state._registering) ...[
               const SizedBox(height: 16),
               Wrap(

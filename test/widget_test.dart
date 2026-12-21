@@ -105,6 +105,38 @@ void main() {
       );
     });
 
+    test('register sends the admin code only when provided', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          bodies.add(body);
+          return http.Response(
+            jsonEncode({
+              'access_token': 't',
+              'token_type': 'bearer',
+              'user': _user(role: bodies.length == 1 ? 'admin' : 'student'),
+            }),
+            201,
+          );
+        }),
+      );
+
+      final (_, admin) = await api.register('Ada', 'ada@uni.edu', 'longenough', adminCode: '  secret  ');
+      expect(bodies.first, {
+        'name': 'Ada',
+        'email': 'ada@uni.edu',
+        'password': 'longenough',
+        'admin_code': 'secret',
+      });
+      expect(admin.isAdmin, isTrue);
+
+      final (_, student) = await api.register('Sam', 'sam@uni.edu', 'longenough');
+      expect(bodies.last, {'name': 'Sam', 'email': 'sam@uni.edu', 'password': 'longenough'});
+      expect(student.isAdmin, isFalse);
+    });
+
     test('sends the bearer token and reports 401s', () async {
       String? seenAuth;
       var unauthorized = false;
@@ -745,6 +777,59 @@ void main() {
       final asset = await rootBundle.load('assets/login_brand.webp');
       expect(asset.lengthInBytes, greaterThan(0));
       expect(find.byType(BackdropFilter), findsWidgets);
+    });
+
+    testWidgets('registration accepts an admin access code and lands as admin', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+
+      Map<String, dynamic>? registerBody;
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          if (request.url.path == '/api/auth/register') {
+            registerBody = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response(
+              jsonEncode({
+                'access_token': 't',
+                'token_type': 'bearer',
+                'user': {..._user(role: 'admin'), 'email': 'ada@uni.edu', 'name': 'Ada Lovelace'},
+              }),
+              201,
+            );
+          }
+          if (request.url.path == '/api/timetable/events') return http.Response('[]', 200);
+          return http.Response('[]', 200);
+        }),
+      );
+      final auth = AuthState(api);
+      await auth.restore();
+
+      await tester.pumpWidget(AcadLinkApp(api: api, auth: auth));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await tester.tap(find.text('Create an account'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Admin access code (optional)'), findsOneWidget);
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Ada Lovelace');
+      await tester.enterText(fields.at(1), 'ada@uni.edu');
+      await tester.enterText(fields.at(2), 'correct-horse-1');
+      await tester.enterText(fields.at(3), 'campus-secret');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+
+      expect(registerBody?['email'], 'ada@uni.edu');
+      expect(registerBody?['admin_code'], 'campus-secret');
+      expect(auth.isAdmin, isTrue);
+      expect(find.text('Admin'), findsOneWidget);
     });
 
     testWidgets('admin can sign in from the login screen and see the admin tab', (tester) async {

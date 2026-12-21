@@ -187,8 +187,14 @@ class ApiClient {
     return (body['access_token'] as String, User.fromJson(body['user'] as Map<String, dynamic>));
   }
 
-  Future<(String, User)> register(String name, String email, String password) async {
-    final body = await _post('/auth/register', {'name': name, 'email': email, 'password': password});
+  Future<(String, User)> register(String name, String email, String password, {String? adminCode}) async {
+    final code = adminCode?.trim();
+    final body = await _post('/auth/register', {
+      'name': name,
+      'email': email,
+      'password': password,
+      if (code != null && code.isNotEmpty) 'admin_code': code,
+    });
     return (body['access_token'] as String, User.fromJson(body['user'] as Map<String, dynamic>));
   }
 
