@@ -221,15 +221,15 @@ class _UploadDialogState extends State<_UploadDialog> {
   }
 
   Future<void> _pick() async {
-    final result = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: allowedNoteExtensions,
-      withData: true, // needed on web, where there's no file path
     );
-    final picked = result?.files.single;
-    if (picked == null || picked.bytes == null) return;
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
     setState(() {
-      _file = UploadFile(name: picked.name, bytes: picked.bytes!);
+      _file = UploadFile(name: picked.name, bytes: bytes);
       _error = null;
       if (_title.text.trim().isEmpty) {
         final dot = picked.name.lastIndexOf('.');

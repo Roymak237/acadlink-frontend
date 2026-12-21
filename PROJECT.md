@@ -1,6 +1,6 @@
 # AcadLink — Full Project Document
 
-> Living document. Last updated: 2026-12-18.
+> Living document. Last updated: 2026-12-21.
 > Use this as the single source of truth for the project; update it whenever a step in the [Roadmap](#12-roadmap--backlog) is completed.
 
 ---
@@ -26,10 +26,18 @@ The repository contains two applications:
 | Frontend tests (`flutter test`) | ✅ 15 passed |
 | `flutter analyze` | ✅ 0 errors/warnings, 13 info lints (`material.dart` SDK deprecation notice) |
 | `flutter build web --release` | ✅ builds to `frontend/build/web` |
+| Android debug build (`flutter build apk --debug`) | ✅ built, installed, and launched on TECNO KM5 (Android 15 / API 35) |
 | Databases | MySQL schema via Alembic revision `6713e6d625cb` (initial schema) |
 | Git repository | ✅ initialized in root (`main` branch), baseline commit `03f220b`, root `.gitignore` |
 
-### Completed in this cycle (2026-12-18)
+### Completed in this cycle (2026-12-18 – 2026-12-21)
+
+**Android build compatibility (2026-12-21)**
+- Migrated the Android Gradle setup for AGP 9: AGP `9.1.1 → 9.3.1`, Kotlin Gradle Plugin `2.2.20 → 2.4.20`, Gradle wrapper `8.13 → 9.5.0`. Set `android.builtInKotlin=false` and `android.newDsl=false` in `android/gradle.properties` for plugin compatibility, and moved the app's Kotlin JVM target to the `kotlin { compilerOptions { jvmTarget = JVM_17 } }` DSL (removed obsolete `kotlinOptions`).
+- Ran `flutter pub upgrade` to resolve AGP 9-compatible plugins: `shared_preferences_android 2.4.23 → 2.5.5`, `url_launcher_android 6.3.30 → 6.3.35`, `shared_preferences_foundation 2.5.7 → 2.6.2`, `http 1.6.0 → 1.7.0`, `provider 6.1.5+1 → 6.1.6`, etc.
+- Upgraded `file_picker 8.3.7 → 13.6.3` (federated `android_file_picker` plugin) because the old release still compiled against android-34 and applied the legacy `kotlin-android` plugin. Updated the notes upload picker to the 13.x API (`FilePicker.pickFile(...)` + `PlatformFile.readAsBytes()`). Removed `flutter_plugin_android_lifecycle` as a direct transitive plugin dependency.
+- Verified `flutter build apk --debug` succeeds, installed the APK on the TECNO KM5 (`144131559A012460`), and confirmed `MainActivity` launches with no Flutter errors. Re-ran `flutter analyze` (13 pre-existing info lints), `flutter test` (15 passed), and `flutter build web --release`.
+- Preserved the concurrent `flutter_launcher_icons` config change in `frontend/pubspec.yaml` (`ios: false`, web/windows icon generation enabled).
 
 **Step 2 — Login/brand polish**
 - Bundled the brand photo locally as `frontend/assets/login_brand.webp` (51.5 KB, downloaded from the former CloudFront URL) and declared it in `pubspec.yaml`; `login_screen.dart` now uses `AssetImage('assets/login_brand.webp')` for the desktop panel and both mobile header/footer bands. No network request, no `onError` fallback needed; verified the asset is emitted in `build/web`.
@@ -287,7 +295,9 @@ Shell adapts at ≥800px: `NavigationRail` on wide screens, bottom `NavigationBa
 - Theme: Material 3, seed `#3B82F6`, light + dark, `OutlineInputBorder` inputs.
 - Login brand image is bundled at `assets/login_brand.webp` and referenced through `const _brandImage = AssetImage('assets/login_brand.webp')`; declared in `pubspec.yaml` `flutter.assets`. Works offline with no network dependency.
 - Android manifest: `INTERNET` permission; `<queries>` allow `VIEW` of http/https for `url_launcher`. Debug builds allow plain http; release needs HTTPS.
-- Launcher icon configured via `flutter_launcher_icons` using `assets/icon.png` (Android `launcher_icon`, iOS true).
+- Android Gradle: AGP `9.3.1`, Kotlin plugin `2.4.20`, Gradle `9.5.0`, Java/Kotlin target 17, `android.builtInKotlin=false` and `android.newDsl=false` in `android/gradle.properties`. Flutter's Gradle plugin auto-applies the Kotlin Android plugin where a module omits it.
+- Physical Android device API URL: the default `http://10.0.2.2:8000` only works on emulators. For a USB phone either run `adb reverse tcp:8000 tcp:8000` and pass `--dart-define=API_BASE_URL=http://127.0.0.1:8000`, or bind the backend to `--host 0.0.0.0` (plus firewall rule) and pass the PC's LAN IP, e.g. `--dart-define=API_BASE_URL=http://192.168.1.153:8000`.
+- Launcher icon configured via `flutter_launcher_icons` using `assets/icon.png` (Android `launcher_icon`; web/windows icon generation enabled; iOS disabled).
 
 ---
 
@@ -377,6 +387,7 @@ flutter build web --release
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | **Android build fixed:** migrated Gradle to AGP 9.3.1 / Gradle 9.5.0 / Kotlin 2.4.20 with `builtInKotlin`/`newDsl` disabled for plugin compatibility, upgraded plugins (`shared_preferences_android 2.5.5`, `url_launcher_android 6.3.35`, `file_picker 13.6.3`), migrated notes upload to `FilePicker.pickFile()` + `readAsBytes()`, verified debug APK build/install/launch on TECNO KM5 and web build; docs tests unchanged (15 passed). |
 | 2026-12-18 | **Step 2 done:** bundled brand photo as `assets/login_brand.webp` (no remote CloudFront dependency), replaced fake testimonials/trust marks with real AcadLink feature highlights, removed hidden `_asAdmin` login flag, kept footer info dialogs, added feature/asset + admin-login widget tests (13 → 15 passing). |
 | 2026-12-18 | **Step 1 done:** added root `.gitignore`, initialized git (`main`) with baseline commit `03f220b` (109 files), audited secrets (no leaks outside ignored `backend/.env`; DB password still owner-rotatable), kept unrelated leftovers on disk but ignored, confirmed uploaded PDF matches a real `notes` row. |
 | 2026-12-18 | Initial full-project audit and fixes: login overflow/responsive fixes, remember-me wiring, test repairs (6+1 → 13 passing), backend download-token guard, My Reports tab, admin queue status filters, CLI `set-password`, login placeholder cleanup, AsyncList `setState` Future bug fix, web title/manifest branding, new tests. Created `PROJECT.md`. |
