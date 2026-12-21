@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -79,17 +81,20 @@ Future<String?> askText(BuildContext context, {required String title, required S
   ).whenComplete(controller.dispose);
 }
 
-/// Loads data with [load] and shows loading, error (with retry), empty, or the data.
+/// Loads data with [loadPage] (lazy paging) or [load] (simple list) and shows
+/// loading, error (with retry), empty, list + Load more, and pull-to-refresh.
 class AsyncList<T> extends StatefulWidget {
   const AsyncList({
     super.key,
-    required this.load,
+    this.loadPage,
+    this.load,
     required this.itemBuilder,
     required this.emptyText,
     this.header,
-  });
+  }) : assert(loadPage != null || load != null);
 
-  final Future<List<T>> Function() load;
+  final Future<PageResult<T>> Function(int page)? loadPage;
+  final Future<List<T>> Function()? load;
   final Widget Function(BuildContext context, T item, VoidCallback reload) itemBuilder;
   final String emptyText;
   final Widget? header;
@@ -99,47 +104,145 @@ class AsyncList<T> extends StatefulWidget {
 }
 
 class AsyncListState<T> extends State<AsyncList<T>> {
-  late Future<List<T>> _future = widget.load();
+  final List<T> _items = [];
+  bool _loading = true;
+  Object? _error;
+  bool _hasMore = false;
+  int _page = 1;
+  bool _loadingMore = false;
+  Object? _loadMoreError;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadFirst(initial: true));
+  }
+
+  Future<PageResult<T>> _fetchPage(int page) async {
+    final pageLoader = widget.loadPage;
+    if (pageLoader != null) return pageLoader(page);
+    final items = await widget.load!();
+    return PageResult(
+      items: items,
+      total: items.length,
+      page: 1,
+      pageSize: items.length,
+      pages: items.isEmpty ? 0 : 1,
+    );
+  }
+
+  Future<void> _loadFirst({bool initial = false}) async {
+    final generation = ++_generation;
+    if (!initial) {
+      setState(() {
+        _loading = true;
+        _error = null;
+        _loadingMore = false;
+        _loadMoreError = null;
+      });
+    }
+    try {
+      final result = await _fetchPage(1);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(result.items);
+        _page = 1;
+        _hasMore = result.hasMore;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _error = error;
+        _loading = false;
+      });
+    }
+  }
 
   void reload() {
+    unawaited(_loadFirst());
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    final generation = _generation;
     setState(() {
-      _future = widget.load();
+      _loadingMore = true;
+      _loadMoreError = null;
     });
+    try {
+      final result = await _fetchPage(_page + 1);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _items.addAll(result.items);
+        _page += 1;
+        _hasMore = result.hasMore;
+        _loadingMore = false;
+      });
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _loadMoreError = error;
+        _loadingMore = false;
+      });
+    }
+  }
+
+  Widget _loadMoreTile() {
+    if (_loadingMore) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(child: SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2))),
+      );
+    }
+    if (_loadMoreError != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          children: [
+            Text(errorText(_loadMoreError!), textAlign: TextAlign.center),
+            TextButton(onPressed: _loadMore, child: const Text('Try again')),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Center(child: OutlinedButton(onPressed: _loadMore, child: const Text('Load more'))),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final children = <Widget>[if (widget.header != null) widget.header!];
+    if (_loading) {
+      children.add(const Padding(
+        padding: EdgeInsets.all(32),
+        child: Center(child: CircularProgressIndicator()),
+      ));
+    } else if (_error != null) {
+      children.add(_Message(
+        icon: Icons.cloud_off,
+        text: errorText(_error!),
+        action: TextButton(onPressed: reload, child: const Text('Try again')),
+      ));
+    } else if (_items.isEmpty) {
+      children.add(_Message(icon: Icons.inbox_outlined, text: widget.emptyText));
+    } else {
+      children.addAll(_items.map((item) => widget.itemBuilder(context, item, reload)));
+      if (_hasMore || _loadingMore || _loadMoreError != null) {
+        children.add(_loadMoreTile());
+      }
+    }
     return RefreshIndicator(
-      onRefresh: () async {
-        reload();
-        await _future.then((_) {}, onError: (_) {});
-      },
-      child: FutureBuilder<List<T>>(
-        future: _future,
-        builder: (context, snapshot) {
-          final children = <Widget>[if (widget.header != null) widget.header!];
-          if (snapshot.connectionState != ConnectionState.done) {
-            children.add(const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator()),
-            ));
-          } else if (snapshot.hasError) {
-            children.add(_Message(
-              icon: Icons.cloud_off,
-              text: errorText(snapshot.error!),
-              action: TextButton(onPressed: reload, child: const Text('Try again')),
-            ));
-          } else if (snapshot.data!.isEmpty) {
-            children.add(_Message(icon: Icons.inbox_outlined, text: widget.emptyText));
-          } else {
-            children.addAll(snapshot.data!.map((item) => widget.itemBuilder(context, item, reload)));
-          }
-          return ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: children,
-          );
-        },
+      onRefresh: () => _loadFirst(),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: children,
       ),
     );
   }

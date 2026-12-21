@@ -26,6 +26,25 @@ class UploadFile {
   final List<int> bytes;
 }
 
+/// One page of a list endpoint. Also tolerates a legacy plain-list response.
+class PageResult<T> {
+  const PageResult({
+    required this.items,
+    required this.total,
+    required this.page,
+    required this.pageSize,
+    required this.pages,
+  });
+
+  final List<T> items;
+  final int total;
+  final int page;
+  final int pageSize;
+  final int pages;
+
+  bool get hasMore => page < pages;
+}
+
 class ApiClient {
   ApiClient({http.Client? client, String? baseUrl})
       : _http = client ?? http.Client(),
@@ -135,6 +154,32 @@ class ApiClient {
   List<T> _list<T>(dynamic body, T Function(Map<String, dynamic>) parse) =>
       (body as List).map((e) => parse(e as Map<String, dynamic>)).toList();
 
+  Future<PageResult<T>> _getPage<T>(
+    String path,
+    Map<String, String?>? query,
+    T Function(Map<String, dynamic>) parse,
+  ) async {
+    final body = await _get(path, query);
+    if (body is List) {
+      final items = body.map((e) => parse(e as Map<String, dynamic>)).toList();
+      return PageResult(
+        items: items,
+        total: items.length,
+        page: 1,
+        pageSize: items.length,
+        pages: items.isEmpty ? 0 : 1,
+      );
+    }
+    final map = body as Map<String, dynamic>;
+    return PageResult(
+      items: (map['items'] as List).map((e) => parse(e as Map<String, dynamic>)).toList(),
+      total: map['total'] as int,
+      page: map['page'] as int,
+      pageSize: map['page_size'] as int,
+      pages: map['pages'] as int,
+    );
+  }
+
   // ---------- Auth ----------
 
   Future<(String, User)> login(String email, String password) async {
@@ -173,10 +218,15 @@ class ApiClient {
 
   // ---------- Notes ----------
 
-  Future<List<Note>> notes({String? query, String? course}) async =>
-      _list(await _get('/notes', {'q': query, 'course': course}), Note.fromJson);
+  Future<PageResult<Note>> notes({String? query, String? course, int page = 1, int pageSize = 20}) async =>
+      _getPage(
+        '/notes',
+        {'q': query, 'course': course, 'page': '$page', 'page_size': '$pageSize'},
+        Note.fromJson,
+      );
 
-  Future<List<Note>> myNotes() async => _list(await _get('/notes/mine'), Note.fromJson);
+  Future<PageResult<Note>> myNotes({int page = 1, int pageSize = 20}) async =>
+      _getPage('/notes/mine', {'page': '$page', 'page_size': '$pageSize'}, Note.fromJson);
 
   Future<Note> uploadNote({
     required String title,
@@ -203,8 +253,16 @@ class ApiClient {
     return body['url'] as String;
   }
 
-  Future<List<Note>> noteQueue({ModerationStatus status = ModerationStatus.pending}) async =>
-      _list(await _get('/notes/admin/queue', {'status': status.name}), Note.fromJson);
+  Future<PageResult<Note>> noteQueue({
+    ModerationStatus status = ModerationStatus.pending,
+    int page = 1,
+    int pageSize = 20,
+  }) async =>
+      _getPage(
+        '/notes/admin/queue',
+        {'status': status.name, 'page': '$page', 'page_size': '$pageSize'},
+        Note.fromJson,
+      );
 
   Future<void> approveNote(int id) => _post('/notes/$id/approve');
 
@@ -212,10 +270,11 @@ class ApiClient {
 
   // ---------- Announcements ----------
 
-  Future<List<Announcement>> announcements() async => _list(await _get('/announcements'), Announcement.fromJson);
+  Future<PageResult<Announcement>> announcements({int page = 1, int pageSize = 20}) async =>
+      _getPage('/announcements', {'page': '$page', 'page_size': '$pageSize'}, Announcement.fromJson);
 
-  Future<List<Announcement>> myAnnouncements() async =>
-      _list(await _get('/announcements/mine'), Announcement.fromJson);
+  Future<PageResult<Announcement>> myAnnouncements({int page = 1, int pageSize = 20}) async =>
+      _getPage('/announcements/mine', {'page': '$page', 'page_size': '$pageSize'}, Announcement.fromJson);
 
   Future<Announcement> createAnnouncement({
     required String title,
@@ -232,8 +291,16 @@ class ApiClient {
 
   Future<void> deleteAnnouncement(int id) => _delete('/announcements/$id');
 
-  Future<List<Announcement>> announcementQueue({ModerationStatus status = ModerationStatus.pending}) async =>
-      _list(await _get('/announcements/admin/queue', {'status': status.name}), Announcement.fromJson);
+  Future<PageResult<Announcement>> announcementQueue({
+    ModerationStatus status = ModerationStatus.pending,
+    int page = 1,
+    int pageSize = 20,
+  }) async =>
+      _getPage(
+        '/announcements/admin/queue',
+        {'status': status.name, 'page': '$page', 'page_size': '$pageSize'},
+        Announcement.fromJson,
+      );
 
   Future<void> approveAnnouncement(int id) => _post('/announcements/$id/approve');
 
@@ -268,7 +335,8 @@ class ApiClient {
 
   Future<AdminStats> adminStats() async => AdminStats.fromJson(await _get('/admin/stats') as Map<String, dynamic>);
 
-  Future<List<User>> users({String? query}) async => _list(await _get('/admin/users', {'q': query}), User.fromJson);
+  Future<PageResult<User>> users({String? query, int page = 1, int pageSize = 20}) async =>
+      _getPage('/admin/users', {'q': query, 'page': '$page', 'page_size': '$pageSize'}, User.fromJson);
 
   Future<User> setRole(int userId, Role role) async =>
       User.fromJson(await _patch('/admin/users/$userId/role', {'role': role.name}) as Map<String, dynamic>);

@@ -73,7 +73,11 @@ class _NotesScreenState extends State<NotesScreen> {
                   children: [
                     AsyncList<Note>(
                       key: _browseKey,
-                      load: () => api.notes(query: _search.text.trim(), course: _course.text.trim()),
+                      loadPage: (page) => api.notes(
+                        query: _search.text.trim(),
+                        course: _course.text.trim(),
+                        page: page,
+                      ),
                       emptyText: 'No notes found. Try a different search, or upload the first one.',
                       header: _filters(),
                       itemBuilder: (context, note, reload) => _NoteTile(
@@ -84,7 +88,7 @@ class _NotesScreenState extends State<NotesScreen> {
                     ),
                     AsyncList<Note>(
                       key: _mineKey,
-                      load: api.myNotes,
+                      loadPage: (page) => api.myNotes(page: page),
                       emptyText: "You haven't uploaded any notes yet.",
                       itemBuilder: (context, note, reload) =>
                           _NoteTile(note: note, canDelete: true, showStatus: true, onChanged: reload),

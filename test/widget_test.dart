@@ -6,6 +6,7 @@ import 'package:acadlink/screens/admin_screen.dart';
 import 'package:acadlink/screens/report_screen.dart';
 import 'package:acadlink/services/api_client.dart';
 import 'package:acadlink/services/auth_state.dart';
+import 'package:acadlink/widgets/common.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -140,6 +141,32 @@ void main() {
 
       expect(token, 't');
       expect(hosts, ['127.0.0.1', '10.0.2.2']);
+    });
+
+    test('reads a paginated list response and its next-page info', () async {
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        client: MockClient((request) async {
+          expect(request.url.queryParameters['page'], '2');
+          expect(request.url.queryParameters['page_size'], '2');
+          return http.Response(
+            jsonEncode({
+              'items': [_note(id: 2, title: 'Older note', status: 'approved')],
+              'total': 3,
+              'page': 2,
+              'page_size': 2,
+              'pages': 2,
+            }),
+            200,
+          );
+        }),
+      );
+
+      final page = await api.notes(page: 2, pageSize: 2);
+      expect(page.items.single.id, 2);
+      expect(page.total, 3);
+      expect(page.page, 2);
+      expect(page.hasMore, isFalse);
     });
   });
 
@@ -329,6 +356,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Approved note'), findsOneWidget);
       expect(find.text('Pending note'), findsNothing);
+    });
+
+    testWidgets('paginated list loads the next page on demand', (tester) async {
+      final loadedPages = <int>[];
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: AsyncList<int>(
+            loadPage: (page) async {
+              loadedPages.add(page);
+              return page == 1
+                  ? const PageResult(items: [1, 2], total: 3, page: 1, pageSize: 2, pages: 2)
+                  : const PageResult(items: [3], total: 3, page: 2, pageSize: 2, pages: 2);
+            },
+            itemBuilder: (context, item, reload) => Text('Item $item'),
+            emptyText: 'Nothing here.',
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Item 1'), findsOneWidget);
+      expect(find.text('Item 3'), findsNothing);
+      expect(find.text('Load more'), findsOneWidget);
+
+      await tester.tap(find.text('Load more'));
+      await tester.pumpAndSettle();
+      expect(loadedPages, [1, 2]);
+      expect(find.text('Item 3'), findsOneWidget);
+      expect(find.text('Load more'), findsNothing);
     });
 
     testWidgets('login screen uses the bundled brand image and real feature highlights', (tester) async {

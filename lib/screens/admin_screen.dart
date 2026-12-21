@@ -385,7 +385,7 @@ class _NotesQueueState extends State<_NotesQueue> {
     final api = context.read<ApiClient>();
     return AsyncList<Note>(
       key: _listKey,
-      load: () => api.noteQueue(status: _filter),
+      loadPage: (page) => api.noteQueue(status: _filter, page: page),
       emptyText: switch (_filter) {
         ModerationStatus.pending => 'No notes waiting for review.',
         ModerationStatus.approved => 'No approved notes yet.',
@@ -441,7 +441,7 @@ class _AnnouncementsQueueState extends State<_AnnouncementsQueue> {
     final api = context.read<ApiClient>();
     return AsyncList<Announcement>(
       key: _listKey,
-      load: () => api.announcementQueue(status: _filter),
+      loadPage: (page) => api.announcementQueue(status: _filter, page: page),
       emptyText: switch (_filter) {
         ModerationStatus.pending => 'No announcements waiting for review.',
         ModerationStatus.approved => 'No approved announcements yet.',
@@ -612,7 +612,7 @@ class _UsersState extends State<_Users> {
     final me = context.watch<AuthState>().user;
     return AsyncList<User>(
       key: _listKey,
-      load: () => api.users(query: _search.text.trim()),
+      loadPage: (page) => api.users(query: _search.text.trim(), page: page),
       emptyText: 'No users match.',
       header: Padding(
         padding: const EdgeInsets.only(bottom: 8),

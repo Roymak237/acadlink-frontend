@@ -46,7 +46,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
               child: TabBarView(children: [
                 AsyncList<Announcement>(
                   key: _allKey,
-                  load: api.announcements,
+                  loadPage: (page) => api.announcements(page: page),
                   emptyText: 'No announcements yet.',
                   itemBuilder: (context, item, reload) => _AnnouncementCard(
                     item: item,
@@ -56,7 +56,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                 ),
                 AsyncList<Announcement>(
                   key: _mineKey,
-                  load: api.myAnnouncements,
+                  loadPage: (page) => api.myAnnouncements(page: page),
                   emptyText: "You haven't posted any announcements.",
                   itemBuilder: (context, item, reload) =>
                       _AnnouncementCard(item: item, canDelete: true, showStatus: true, onChanged: reload),
